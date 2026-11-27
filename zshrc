@@ -77,19 +77,41 @@ export PATH="/Users/shakir/.antigravity/antigravity/bin:$PATH"
 
 # Added by Antigravity
 export PATH="/Users/shakir/.antigravity/antigravity/bin:$PATH"
+# Trim each Claude prompt line to ~4 lines on GitHub commit page (CLAUDE_PROMPT_MAX chars, default 600)
+_cp_trim() {
+    CLAUDE_PROMPT_MAX=${CLAUDE_PROMPT_MAX:-600} perl -CSD -pe 'my $m=$ENV{CLAUDE_PROMPT_MAX}; chomp; $_ = substr($_,0,$m)." …" if length($_) > $m; $_ .= "\n"'
+}
 gitt() {
     if [ $# -eq 0 ]; then
-        echo "Running: git add . && git commit -m \"commit\" && git push"
-        git add . && git commit -m "commit" && git push
+        # No message → use Claude prompts saved by the UserPromptSubmit hook, numbered 1️⃣ 2️⃣ …
+        local prompts="$(git rev-parse --git-dir 2>/dev/null)/claude_prompts.txt" msg=""
+        if [ -s "$prompts" ]; then
+            msg=$(grep -v '^[[:space:]]*$' "$prompts" | _cp_trim | awk '
+                BEGIN { split("1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟", k, " ") }
+                { n++; printf "%s %s\n", (n <= 10 ? k[n] : n "."), $0 }')
+        fi
+        msg="${msg:-commit}"
+        echo "Running: git add . && git commit && git push"
+        echo "Message:\n$msg"
+        git add . && git commit -m "$msg" && { [ -f "$prompts" ] && : > "$prompts"; git push; }
     else
         echo "Running: git add . && git commit -m \"$*\" && git push"
         git add . && git commit -m "$*" && git push
     fi
 }
 function bd {
-    local msg="${*:-auto commit on deploy}"
-    echo "Running: npm run build && firebase deploy --only hosting && git add . && git commit -m \"$msg\" && git push"
-    npm run build && firebase deploy --only hosting && git add . && git commit -m "$msg" && git push
+    local msg="$*"
+    # No message → use Claude prompts saved by the UserPromptSubmit hook, numbered 1️⃣ 2️⃣ …
+    local prompts="$(git rev-parse --git-dir 2>/dev/null)/claude_prompts.txt"
+    if [ -z "$msg" ] && [ -s "$prompts" ]; then
+        msg=$(grep -v '^[[:space:]]*$' "$prompts" | _cp_trim | awk '
+            BEGIN { split("1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟", k, " ") }
+            { n++; printf "%s %s\n", (n <= 10 ? k[n] : n "."), $0 }')
+    fi
+    msg="${msg:-auto commit on deploy}"
+    echo "Running: npm run build && firebase deploy --only hosting && git add . && git commit && git push"
+    echo "Message:\n$msg"
+    npm run build && firebase deploy --only hosting && git add . && git commit -m "$msg" && { [ -f "$prompts" ] && : > "$prompts"; git push; }
 }
 alias bd='noglob bd'
 function ba {
