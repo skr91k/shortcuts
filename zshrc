@@ -115,9 +115,15 @@ _gitt_run() {
         # run from /tmp: no .git there, so the prompt-saving hook does not record this call
         ai=$( { echo "Write a git commit message for the diff below: a subject line under 72 chars, a blank line, then a few short bullet points of what changed and why. Output only the message, no code fences, no preamble."
                 echo; git diff --cached --stat; echo; git diff --cached | head -c 80000; } |
-              (cd /tmp && claude -p --model haiku --tools "" 2>/dev/null) )
-        if [ -n "$ai" ]; then echo "[$(date +%T)] Claude replied ($((SECONDS - t0))s)"
-        else echo "[$(date +%T)] Claude gave no message — using the prompt list only"; fi
+              (cd /tmp && perl -e 'alarm 90; exec @ARGV' claude -p --model haiku --tools "" 2>/dev/null) )
+        local rc=$?
+        # a failed call (error, not logged in, out of credit, 90s timeout) may still print
+        # something: never let that become the message — fall back to the prompts alone
+        if [ $rc -ne 0 ]; then
+            echo "[$(date +%T)] Claude failed (exit $rc) — committing with the prompts only"
+            ai=""
+        elif [ -n "$ai" ]; then echo "[$(date +%T)] Claude replied ($((SECONDS - t0))s)"
+        else echo "[$(date +%T)] Claude gave no message — committing with the prompts only"; fi
         msg="$ai"
         [ -n "$list" ] && msg="${msg:+$msg
 
