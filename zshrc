@@ -98,6 +98,9 @@ _gitt_run() {
         # prompts saved by the UserPromptSubmit hook follow it, numbered 1️⃣ 2️⃣ …
         local gd; gd="$(git rev-parse --git-dir 2>/dev/null)" || { echo "gitt: not a git repo"; return 1; }
         local prompts="$gd/claude_prompts.txt" taken="$gd/claude_prompts.taking" msg="" ai="" list=""
+        local t0=$SECONDS
+        echo "[$(date +%T)] gitt: started in $PWD"
+        echo "[$(date +%T)] staging changes…"
         git add . || return 1
         if git diff --cached --quiet; then echo "gitt: nothing to commit"; return 0; fi
         # take the prompt list now, so prompts sent while Claude thinks are kept for the next commit
@@ -107,10 +110,14 @@ _gitt_run() {
                 BEGIN { split("1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟", k, " ") }
                 { n++; printf "%s %s\n", (n <= 10 ? k[n] : n "."), $0 }')
         fi
+        echo "[$(date +%T)] $(git diff --cached --shortstat | sed 's/^ *//')"
+        echo "[$(date +%T)] asking Claude for a commit message… (loading)"
         # run from /tmp: no .git there, so the prompt-saving hook does not record this call
         ai=$( { echo "Write a git commit message for the diff below: a subject line under 72 chars, a blank line, then a few short bullet points of what changed and why. Output only the message, no code fences, no preamble."
                 echo; git diff --cached --stat; echo; git diff --cached | head -c 80000; } |
               (cd /tmp && claude -p --model haiku --tools "" 2>/dev/null) )
+        if [ -n "$ai" ]; then echo "[$(date +%T)] Claude replied ($((SECONDS - t0))s)"
+        else echo "[$(date +%T)] Claude gave no message — using the prompt list only"; fi
         msg="$ai"
         [ -n "$list" ] && msg="${msg:+$msg
 
@@ -121,7 +128,8 @@ Prompts:
         echo "Message:\n$msg"
         if git commit -m "$msg"; then
             rm -f "$taken"
-            git push
+            echo "[$(date +%T)] pushing…"
+            git push && echo "[$(date +%T)] done ($((SECONDS - t0))s)"
         else
             # put the prompts back (ahead of any that arrived meanwhile)
             [ -f "$taken" ] && { cat "$prompts" >> "$taken" 2>/dev/null; mv "$taken" "$prompts"; }
