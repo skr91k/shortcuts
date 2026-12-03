@@ -147,18 +147,9 @@ Prompts:
     fi
 }
 function bd {
-    local msg="$*"
-    # No message → use Claude prompts saved by the UserPromptSubmit hook, numbered 1️⃣ 2️⃣ …
-    local prompts="$(git rev-parse --git-dir 2>/dev/null)/claude_prompts.txt"
-    if [ -z "$msg" ] && [ -s "$prompts" ]; then
-        msg=$(grep -v '^[[:space:]]*$' "$prompts" | _cp_trim | awk '
-            BEGIN { split("1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟", k, " ") }
-            { n++; printf "%s %s\n", (n <= 10 ? k[n] : n "."), $0 }')
-    fi
-    msg="${msg:-auto commit on deploy}"
-    echo "Running: npm run build && firebase deploy --only hosting && git add . && git commit && git push"
-    echo "Message:\n$msg"
-    npm run build && firebase deploy --only hosting && git add . && git commit -m "$msg" && { [ -f "$prompts" ] && : > "$prompts"; git push; }
+    # build, deploy, then gitt: commit (Claude message + prompts, or "$*") and push in the background
+    echo "Running: npm run build && firebase deploy --only hosting && gitt"
+    npm run build && firebase deploy --only hosting && gitt "$@"
 }
 alias bd='noglob bd'
 function ba {
@@ -186,9 +177,8 @@ function uz {
         echo "zshrc unchanged, nothing to push"
         return 0
     fi
-    local msg="${*:-update zshrc}"
-    echo "Running: git commit -m \"$msg\" && git push (in $repo)"
-    git -C "$repo" add zshrc && git -C "$repo" commit -q -m "$msg" && git -C "$repo" push -q
+    # gitt: commit (Claude message from the zshrc diff, or "$*") and push in the background
+    ( cd "$repo" && gitt "$@" )
 }
 alias uz='noglob uz'
 ramdisk() {
